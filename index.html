@@ -80,7 +80,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
     <button id="liveMic" title="Visualize your microphone live">Live: mic</button>
     <button id="livePc" title="Visualize sound playing on your PC (pick a screen or tab and tick share audio)">Live: PC audio</button>
     <button id="liveStop" hidden>Stop live</button>
-    <button id="fxBtn" title="Turn every effect off at once, and click again to bring them back (key E). Your settings are kept. Covers glow, echo trails, beat zoom, vignette, shake, flash, beat colour, bottom edge, smoke and fog, rain, foreground bounce and glow, and GIF beat speed-up.">Effects: on</button>
+    <button id="fxBtn" title="Turn every effect off at once, and click again to bring them back (key E). Your settings are kept. Covers glow, echo trails, picture blur, beat zoom, vignette, shake, flash, beat colour, bottom edge, smoke and fog, rain, foreground bounce and glow, and GIF beat speed-up.">Effects: on</button>
     <button id="safeBtn" title="Show where the Shorts and TikTok buttons and captions cover the video (preview only, never exported)">Safe zone</button>
     <button id="snap" title="Save the current frame as a PNG picture for a thumbnail (the progress bar is left out)">Save frame</button>
     <button id="full" title="Show the visualizer full screen (Esc to leave)">Full screen</button>
@@ -286,6 +286,7 @@ const OVERLAYS={'Green screen':1
 };
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let S={...DEF,...store.get('av-settings',{})};
+let fxOff=!!store.get('av-fxoff',false); // the Effects button (see FXOFF)
 if(!('shakeSrc' in store.get('av-settings',{})))S.shake=DEF.shake; // first run after screen shake was added: start with it on
 if(![1,1.7,2.6].includes(+S.quality))S.quality=DEF.quality; // older versions saved Mbps here
 let LOOKS=store.get('av-looks',{});
@@ -391,9 +392,9 @@ async function decodeAnim(file){
   for(let i=0;i<n;i++){const{image}=await dec.decode({frameIndex:i});const ms=image.duration?image.duration/1000:100;
    end+=ms>=20?ms:100;frames.push({img:await createImageBitmap(image),end});image.close()}
   dec.close();return{frames,total:end}}catch(e){return null}}
-function buildBg(){const c=bgc.getContext('2d');c.filter='none';c.fillStyle=S.bgc;c.fillRect(0,0,W,H);
+function buildBg(){const c=bgc.getContext('2d');c.filter='none';c.fillStyle=S.bgc;c.fillRect(0,0,W,H);const blur=fxOff&&!thumbMode?0:S.blur; // Effects off also drops picture blur
  if(S.useBg&&bgImg&&(!bgVideo||bgVideo.readyState>=2)){const[iw,ih]=dims(bgImg);let s=(S.fit==='cover'?Math.max:Math.min)(W/iw,H/ih);
-  if(S.blur&&S.fit==='cover')s*=1+S.blur*k*6/U;if(S.blur)c.filter=`blur(${S.blur*k}px)`;
+  if(blur&&S.fit==='cover')s*=1+blur*k*6/U;if(blur)c.filter=`blur(${blur*k}px)`;
   c.drawImage(bgImg,(W-iw*s)/2,(H-ih*s)/2,iw*s,ih*s);c.filter='none'}}
 
 // ---- audio ----
@@ -616,7 +617,6 @@ const snapC=document.createElement('canvas'),snapX=snapC.getContext('2d');let fa
 const tlFadeOn=()=>TL.on&&TL.rows.length&&(TL.fade??1)>0&&!thumbMode;
 // "Effects off" lays these over your settings while each frame is drawn, so nothing you set is changed
 const FXOFF={glow:0,trail:0,zoom:0,vig:false,shake:0,flash:0,beatColor:'off',edge:'none',fogType:'none',rainAmt:0,rainFog:0,fgPulse:0,fgGlow:0,fgFront:'none',gifBeat:0};
-let fxOff=!!store.get('av-fxoff',false);
 function draw(t){const base=S,ov=tlLook();
  if(!thumbMode){if(tlName!==fadeName){if(fadeName!==undefined&&tlFadeOn()&&snapC.width===W&&snapC.height===H){fadeOn=true;fadeT0=curTime()}fadeName=tlName}}
  const fx=fxOff&&!thumbMode; // look thumbnails always show the look as it really is
@@ -832,7 +832,7 @@ $('#autoPal').onclick=()=>{const img=coverImg||bgImg;if(!img)return say('Load a 
  S.c1=hex(first);if(second)S.c2=hex(second.i);else{const v=parseInt(S.c1.slice(1),16),m=c2=>Math.round(c2+(255-c2)*.55);S.c2='#'+[v>>16,(v>>8)&255,v&255].map(c2=>m(c2).toString(16).padStart(2,'0')).join('')}
  S.flashCol='c2';afterChange(['c1','c2','flashCol']);syncUI();say(`Colours picked from your ${coverImg?'centre':'background'} picture. Colour 1, Colour 2 and the flash colour were set.`)};
 // safe zone preview overlay (CSS on top of the canvas, so it never ends up in a video)
-function setFx(off){fxOff=off;store.set('av-fxoff',off);const b=$('#fxBtn');b.textContent=off?'Effects: OFF':'Effects: on';b.classList.toggle('on',off);b.setAttribute('aria-pressed',off)}
+function setFx(off){fxOff=off;store.set('av-fxoff',off);buildBg();const b=$('#fxBtn');b.textContent=off?'Effects: OFF':'Effects: on';b.classList.toggle('on',off);b.setAttribute('aria-pressed',off)}
 $('#fxBtn').onclick=()=>{setFx(!fxOff);say(fxOff?'All effects off. Your settings are kept; click again (or press E) to bring them back.':'Effects back on.')};
 document.addEventListener('keydown',e=>{if((e.key==='e'||e.key==='E')&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&!rendering){e.preventDefault();$('#fxBtn').click()}});
 setFx(fxOff);
