@@ -12,6 +12,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:minmax(0,1fr) 350px;overflow:hidden}
 main{display:flex;flex-direction:column;padding:14px;gap:10px;min-height:0}
 #safeBtn.on{background:#ff3040;border-color:#ff3040;color:#fff}
+#fxBtn.on{background:#ffb020;border-color:#ffb020;color:#241600;font-weight:700}
 #safe{position:absolute;pointer-events:none;outline:2px dashed #ffffff80}#safe .sz{position:absolute;background:#ff304066;border:1px solid #ff6070;color:#fff;font:600 12px system-ui;display:grid;place-items:center;text-align:center;padding:4px;text-shadow:0 1px 2px #000}
 #safe .top{left:0;right:0;top:0;height:10%}#safe .side{right:0;width:15%;top:38%;height:46%}#safe .bot{left:0;right:15%;bottom:0;height:22%}
 .stage{flex:1;min-height:0;display:grid;place-items:center;background:#08090b;border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
@@ -79,6 +80,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
     <button id="liveMic" title="Visualize your microphone live">Live: mic</button>
     <button id="livePc" title="Visualize sound playing on your PC (pick a screen or tab and tick share audio)">Live: PC audio</button>
     <button id="liveStop" hidden>Stop live</button>
+    <button id="fxBtn" title="Turn every effect off at once, and click again to bring them back (key E). Your settings are kept. Covers glow, echo trails, beat zoom, vignette, shake, flash, beat colour, bottom edge, smoke and fog, rain, foreground bounce and glow, and GIF beat speed-up.">Effects: on</button>
     <button id="safeBtn" title="Show where the Shorts and TikTok buttons and captions cover the video (preview only, never exported)">Safe zone</button>
     <button id="snap" title="Save the current frame as a PNG picture for a thumbnail (the progress bar is left out)">Save frame</button>
     <button id="full" title="Show the visualizer full screen (Esc to leave)">Full screen</button>
@@ -612,9 +614,13 @@ function bandSwap(bd){const[a,b,g]=BANDR[bd],src=d,N=src.length,out=bandBuf[bd]&
 // crossfade: at a timeline look change the last frame of the old look fades out over the new one
 const snapC=document.createElement('canvas'),snapX=snapC.getContext('2d');let fadeName,fadeOn=false,fadeT0=0;
 const tlFadeOn=()=>TL.on&&TL.rows.length&&(TL.fade??1)>0&&!thumbMode;
+// "Effects off" lays these over your settings while each frame is drawn, so nothing you set is changed
+const FXOFF={glow:0,trail:0,zoom:0,vig:false,shake:0,flash:0,beatColor:'off',edge:'none',fogType:'none',rainAmt:0,rainFog:0,fgPulse:0,fgGlow:0,fgFront:'none',gifBeat:0};
+let fxOff=!!store.get('av-fxoff',false);
 function draw(t){const base=S,ov=tlLook();
  if(!thumbMode){if(tlName!==fadeName){if(fadeName!==undefined&&tlFadeOn()&&snapC.width===W&&snapC.height===H){fadeOn=true;fadeT0=curTime()}fadeName=tlName}}
- if(ov)S={...base,...ov};updColors();try{drawCore(t)}finally{S=base}}
+ const fx=fxOff&&!thumbMode; // look thumbnails always show the look as it really is
+ if(ov||fx)S={...base,...ov,...(fx?FXOFF:null)};updColors();try{drawCore(t)}finally{S=base}}
 function fadeStep(){if(!tlFadeOn()){fadeOn=false;return}
  if(fadeOn){const p=(curTime()-fadeT0)/(TL.fade??1);if(p<0||p>=1)fadeOn=false;else{ctx.save();ctx.globalAlpha=1-p*p*(3-2*p);ctx.drawImage(snapC,0,0);ctx.restore();return}}
  if(snapC.width!==W||snapC.height!==H){snapC.width=W;snapC.height=H}snapX.clearRect(0,0,W,H);snapX.drawImage(cv,0,0)}
@@ -826,6 +832,10 @@ $('#autoPal').onclick=()=>{const img=coverImg||bgImg;if(!img)return say('Load a 
  S.c1=hex(first);if(second)S.c2=hex(second.i);else{const v=parseInt(S.c1.slice(1),16),m=c2=>Math.round(c2+(255-c2)*.55);S.c2='#'+[v>>16,(v>>8)&255,v&255].map(c2=>m(c2).toString(16).padStart(2,'0')).join('')}
  S.flashCol='c2';afterChange(['c1','c2','flashCol']);syncUI();say(`Colours picked from your ${coverImg?'centre':'background'} picture. Colour 1, Colour 2 and the flash colour were set.`)};
 // safe zone preview overlay (CSS on top of the canvas, so it never ends up in a video)
+function setFx(off){fxOff=off;store.set('av-fxoff',off);const b=$('#fxBtn');b.textContent=off?'Effects: OFF':'Effects: on';b.classList.toggle('on',off);b.setAttribute('aria-pressed',off)}
+$('#fxBtn').onclick=()=>{setFx(!fxOff);say(fxOff?'All effects off. Your settings are kept; click again (or press E) to bring them back.':'Effects back on.')};
+document.addEventListener('keydown',e=>{if((e.key==='e'||e.key==='E')&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&!rendering){e.preventDefault();$('#fxBtn').click()}});
+setFx(fxOff);
 $('#safeBtn').onclick=()=>{const sf=$('#safe');sf.hidden=!sf.hidden;$('#safeBtn').classList.toggle('on',!sf.hidden);fit();
  if(!sf.hidden)say(S.shape==='tall'?'Red areas get covered by the Shorts and TikTok buttons and captions. Keep titles and lyrics out of them.':'Safe zones matter for vertical videos. Set Shape to Vertical 9:16 in Video export to plan a Short or TikTok.')};
 // save the current frame as a PNG, without the progress bar
