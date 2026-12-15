@@ -80,7 +80,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
     <button id="liveMic" title="Visualize your microphone live">Live: mic</button>
     <button id="livePc" title="Visualize sound playing on your PC (pick a screen or tab and tick share audio)">Live: PC audio</button>
     <button id="liveStop" hidden>Stop live</button>
-    <button id="fxBtn" title="Turn every extra off at once and show just the main visualizer on the background. Click again (or press E) to bring them all back; your settings are kept. Turns off every effect, the second layer, centre spin and pulse, picture blur and darkening, the centre and foreground pictures, text, lyrics, logo, progress bar, timed look changes and the export fades.">Effects: on</button>
+    <button id="fxBtn" title="Turn every extra off at once and show just the main visualizer on the background. Click again (or press E) to bring them all back; your settings are kept. Turns off every effect, the second layer, centre spin, bass pulse, picture blur and darkening, the centre and foreground pictures, text, lyrics, logo, progress bar, timed look changes and the export fades.">Effects: on</button>
     <button id="safeBtn" title="Show where the Shorts and TikTok buttons and captions cover the video (preview only, never exported)">Safe zone</button>
     <button id="snap" title="Save the current frame as a PNG picture for a thumbnail (the progress bar is left out)">Save frame</button>
     <button id="full" title="Show the visualizer full screen (Esc to leave)">Full screen</button>
@@ -619,7 +619,7 @@ const tlFadeOn=()=>!fxOff&&TL.on&&TL.rows.length&&(TL.fade??1)>0&&!thumbMode;
 // "Effects off" lays these over your settings while each frame is drawn, so nothing you set is changed
 // it leaves just the main visualizer on the background: no effects, no second layer, pictures, words or timed look changes
 const FXOFF={glow:0,trail:0,zoom:0,vig:false,shake:0,flash:0,beatColor:'off',edge:'none',fogType:'none',rainAmt:0,rainFog:0,fgPulse:0,fgGlow:0,fgFront:'none',gifBeat:0,
- style2:'none',spin:0,pspin:false,dark:0,cover:false,title:'',artist:'',prog:false};
+ style2:'none',spin:0,pulse:0,pspin:false,dark:0,cover:false,title:'',artist:'',prog:false};
 function draw(t){const base=S,ov=tlLook();
  if(!thumbMode){if(tlName!==fadeName){if(fadeName!==undefined&&tlFadeOn()&&snapC.width===W&&snapC.height===H){fadeOn=true;fadeT0=curTime()}fadeName=tlName}}
  const fx=fxNow(); // look thumbnails always show the look as it really is
@@ -634,7 +634,7 @@ function drawCore(t){
  if(bgVideo){if(!rendering&&!thumbMode){bgVideo.playbackRate=S.bgvSpeed;const want=live||!audio.src||!audio.paused;if(want&&bgVideo.paused)bgVideo.play().catch(()=>{});else if(!want&&!bgVideo.paused)bgVideo.pause()}buildBg()}
  if(coverAnim)coverImg=animFrame(coverAnim);
  analyse(t,f);n=S.bars;cx=W/2;cy=H*S.posY;amp=U*.35*S.size;
- coverR=U*S.coverSize/2*(1+bass*(fxNow()?0:S.pulse)*.08);r0=coverR*1.04;rot=T*S.spin*1.5;
+ coverR=U*S.coverSize/2*(1+bass*S.pulse*.08);r0=coverR*1.04;rot=T*S.spin*1.5;
  // screen shake: a hit is a jump in energy above its recent average; the kick decays smoothly
  const e=S.shakeSrc==='all'?d.reduce((a,b)=>a+b,0)/n:bass;eAvg+=(e-eAvg)*.06*f;const jump=e-eAvg;
  if(jump>S.shakeThr){kick=Math.max(kick,Math.min(1,jump*3+.3));if(!hitOn){hitOn=true;onHit(jump)}}else if(jump<S.shakeThr*.5)hitOn=false;
