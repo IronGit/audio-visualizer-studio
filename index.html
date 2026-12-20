@@ -12,7 +12,6 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:minmax(0,1fr) 350px;overflow:hidden}
 main{display:flex;flex-direction:column;padding:14px;gap:10px;min-height:0}
 #safeBtn.on{background:#ff3040;border-color:#ff3040;color:#fff}
-#fxBtn.on{background:#ffb020;border-color:#ffb020;color:#241600;font-weight:700}
 #safe{position:absolute;pointer-events:none;outline:2px dashed #ffffff80}#safe .sz{position:absolute;background:#ff304066;border:1px solid #ff6070;color:#fff;font:600 12px system-ui;display:grid;place-items:center;text-align:center;padding:4px;text-shadow:0 1px 2px #000}
 #safe .top{left:0;right:0;top:0;height:10%}#safe .side{right:0;width:15%;top:38%;height:46%}#safe .bot{left:0;right:15%;bottom:0;height:22%}
 .stage{flex:1;min-height:0;display:grid;place-items:center;background:#08090b;border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
@@ -80,7 +79,6 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
     <button id="liveMic" title="Visualize your microphone live">Live: mic</button>
     <button id="livePc" title="Visualize sound playing on your PC (pick a screen or tab and tick share audio)">Live: PC audio</button>
     <button id="liveStop" hidden>Stop live</button>
-    <button id="fxBtn" title="Turn every extra off at once and show just the main visualizer on the background. Click again (or press E) to bring them all back; your settings are kept. Turns off every effect, the second layer, centre spin, bass pulse, picture blur and darkening, the centre and foreground pictures, text, lyrics, logo, progress bar, timed look changes and the export fades.">Effects: on</button>
     <button id="safeBtn" title="Show where the Shorts and TikTok buttons and captions cover the video (preview only, never exported)">Safe zone</button>
     <button id="snap" title="Save the current frame as a PNG picture for a thumbnail (the progress bar is left out)">Save frame</button>
     <button id="full" title="Show the visualizer full screen (Esc to leave)">Full screen</button>
@@ -113,6 +111,10 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
     </div>
     <small id="loaded">Nothing loaded yet.</small>
   </div>
+  <h3>Hide effects</h3>
+  <p class="sub">Switch effects off without losing their settings. Hidden effects are also left out of the exported video, so you can make a plain picture-and-audio video.</p>
+  <div class="chips"><button id="hideAll" type="button" class="main" title="Hide or show every effect at once">Hide all effects</button></div>
+  <div id="fxList"></div>
   <h3>Looks</h3>
   <div class="chips" id="presets"></div>
   <div class="chips" id="mine" style="margin-top:8px"></div>
@@ -286,8 +288,6 @@ const OVERLAYS={'Green screen':1
 };
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let S={...DEF,...store.get('av-settings',{})};
-let fxOff=!!store.get('av-fxoff',false); // the Effects button (see FXOFF)
-const fxNow=()=>fxOff&&!thumbMode; // look thumbnails always ignore it
 if(!('shakeSrc' in store.get('av-settings',{})))S.shake=DEF.shake; // first run after screen shake was added: start with it on
 if(![1,1.7,2.6].includes(+S.quality))S.quality=DEF.quality; // older versions saved Mbps here
 let LOOKS=store.get('av-looks',{});
@@ -332,6 +332,33 @@ $('#controls').addEventListener('input',e=>{
  if(f.t==='rng')$('#o_'+k).textContent=fmtN(S[k]);
  markChanged(f);afterChange([k]);
 });
+// ---- hide effects ----
+// Each effect is switched off by forcing its settings to "off" for the frame being drawn (see draw()).
+// The real settings are never touched, so showing an effect again brings it back exactly as it was.
+// This is kept separate from looks and look codes, and it applies to the preview, Save frame and the exported video.
+const FX=[
+ {k:'viz',l:'Visualizer (bars, waves, circles, particles...)',o:{style:'none',style2:'none',glow:0}},
+ {k:'trail',l:'Echo trails',o:{trail:0}},
+ {k:'cover',l:'Centre picture and shape',o:{cover:false}},
+ {k:'edge',l:'Bottom edge (flames or water waves)',o:{edge:'none'}},
+ {k:'fog',l:'Smoke and fog',o:{fogType:'none'}},
+ {k:'rain',l:'Rain on the window',o:{rainAmt:0,rainFog:0}},
+ {k:'beat',l:'Beat effects (shake, flash, zoom, colour change)',o:{shake:0,flash:0,zoom:0,beatColor:'off',gifBeat:0}},
+ {k:'fg',l:'Foreground picture glow, bounce and floaters',o:{fgGlow:0,fgPulse:0,fgFront:'none'}},
+ {k:'vig',l:'Vignette (dark edges)',o:{vig:false}},
+];
+let HIDE=store.get('av-hide',{});if(!HIDE||typeof HIDE!=='object'||Array.isArray(HIDE))HIDE={};
+function hideOv(){let o=null;for(const f of FX)if(HIDE[f.k])o=Object.assign(o||{},f.o);return o}
+function syncHide(){
+ for(const f of FX)$('#fx_'+f.k).checked=!HIDE[f.k];
+ const all=FX.every(f=>HIDE[f.k]);
+ $('#hideAll').textContent=all?'Show all effects':'Hide all effects';
+ $('#hideAll').classList.toggle('on',all);
+ store.set('av-hide',HIDE)}
+$('#fxList').innerHTML=FX.map(f=>`<label class="row chk"><input type="checkbox" id="fx_${f.k}">Show: ${f.l}</label>`).join('');
+$('#fxList').addEventListener('input',e=>{const k=e.target.id.slice(3);HIDE[k]=!e.target.checked;syncHide()});
+$('#hideAll').onclick=()=>{const hide=!FX.every(f=>HIDE[f.k]);for(const f of FX)HIDE[f.k]=hide;syncHide();say(hide?'All effects hidden. Your settings are kept.':'All effects shown.')};
+syncHide();
 function renderLooks(){
  $('#presets').innerHTML=Object.keys(PRESETS).map(n=>`<button data-p="${esc(n)}">${esc(n)}</button>`).join('');
  $('#mine').innerHTML=Object.keys(LOOKS).map(n=>`<button data-m="${esc(n)}">${esc(n)}<span class="x" data-del="${esc(n)}" title="Delete">✕</span></button>`).join('');
@@ -349,7 +376,8 @@ const markGreen=()=>{const g=$('[data-p="Green screen"]');if(g){g.setAttribute('
 $('#mine').onclick=e=>{const del=e.target.closest('[data-del]');if(del){delete LOOKS[del.dataset.del];store.set('av-looks',LOOKS);renderLooks();return}
  const b=e.target.closest('[data-m]');if(b){S={...S,...lookFrom(LOOKS[b.dataset.m])};applyAll()}};
 $('#saveLook').onclick=()=>{const n=$('#lookName').value.trim();if(!n)return say('Type a name for the look first.');LOOKS[n]={...S};store.set('av-looks',LOOKS);$('#lookName').value='';
- THUMBS['m:'+n]=makeThumb(lookFrom(LOOKS[n]));renderLooks();say(`Saved look "${n}".`)};
+ if(!rendering&&!recording)THUMBS['m:'+n]=makeThumb(lookFrom(LOOKS[n])); // making a preview resizes the canvas, which would break a running export
+renderLooks();say(`Saved look "${n}".`)};
 $('#reset').onclick=()=>{S={...DEF,title:S.title,artist:S.artist};applyAll()};
 $('#shuffle').onclick=()=>{const ks=Object.keys(STYLES),r=a=>a[Math.floor(Math.random()*a.length)],h=Math.random()*360;
  S={...S,style:r(ks),style2:Math.random()<.5?'none':r(ks),cmode:r(['gradient','gradient','energy','rainbow']),c1:hsl2hex(h,95,60),c2:hsl2hex((h+60+Math.random()*120)%360,95,60),glow:Math.round(Math.random()*28),bars:r([48,64,96,128,180]),thick:+(.3+Math.random()*.6).toFixed(2)};
@@ -393,9 +421,9 @@ async function decodeAnim(file){
   for(let i=0;i<n;i++){const{image}=await dec.decode({frameIndex:i});const ms=image.duration?image.duration/1000:100;
    end+=ms>=20?ms:100;frames.push({img:await createImageBitmap(image),end});image.close()}
   dec.close();return{frames,total:end}}catch(e){return null}}
-function buildBg(){const c=bgc.getContext('2d');c.filter='none';c.fillStyle=S.bgc;c.fillRect(0,0,W,H);const blur=fxNow()?0:S.blur; // Effects off also drops picture blur
+function buildBg(){const c=bgc.getContext('2d');c.filter='none';c.fillStyle=S.bgc;c.fillRect(0,0,W,H);
  if(S.useBg&&bgImg&&(!bgVideo||bgVideo.readyState>=2)){const[iw,ih]=dims(bgImg);let s=(S.fit==='cover'?Math.max:Math.min)(W/iw,H/ih);
-  if(blur&&S.fit==='cover')s*=1+blur*k*6/U;if(blur)c.filter=`blur(${blur*k}px)`;
+  if(S.blur&&S.fit==='cover')s*=1+S.blur*k*6/U;if(S.blur)c.filter=`blur(${S.blur*k}px)`;
   c.drawImage(bgImg,(W-iw*s)/2,(H-ih*s)/2,iw*s,ih*s);c.filter='none'}}
 
 // ---- audio ----
@@ -424,7 +452,7 @@ function analyse(t,f){const n=S.bars;if(d.length!==n)d=new Float32Array(n);if(ma
 let cx,cy,amp,r0,coverR,n,T,rot=0;
 // ---- helpers for the newer styles ----
 const off=(w,h)=>{const c=document.createElement('canvas');c.width=w||1;c.height=h||1;return c};
-const tA=off(),tB=off();let trailFlip=false;
+const tA=off(),tB=off();let trailFlip=false,trailUsed=false;
 // heat palette: transparent black -> colour 1 -> colour 2 -> white (used by Flames and Spectrogram)
 let LUT=new Uint8ClampedArray(1024),lutKey='';
 function heatLUT(){const key=S.cmode+S.c1+S.c2+hueOff+(S.cmode==='rainbow'?Math.round(hue/8):'');if(key===lutKey)return LUT;lutKey=key;
@@ -615,15 +643,10 @@ function bandSwap(bd){const[a,b,g]=BANDR[bd],src=d,N=src.length,out=bandBuf[bd]&
  d=out;if(bd!=='bass')bass=Math.min(1,Math.pow(sum/N,1.3)*1.6)}
 // crossfade: at a timeline look change the last frame of the old look fades out over the new one
 const snapC=document.createElement('canvas'),snapX=snapC.getContext('2d');let fadeName,fadeOn=false,fadeT0=0;
-const tlFadeOn=()=>!fxOff&&TL.on&&TL.rows.length&&(TL.fade??1)>0&&!thumbMode;
-// "Effects off" lays these over your settings while each frame is drawn, so nothing you set is changed
-// it leaves just the main visualizer on the background: no effects, no second layer, pictures, words or timed look changes
-const FXOFF={glow:0,trail:0,zoom:0,vig:false,shake:0,flash:0,beatColor:'off',edge:'none',fogType:'none',rainAmt:0,rainFog:0,fgPulse:0,fgGlow:0,fgFront:'none',gifBeat:0,
- style2:'none',spin:0,pulse:0,pspin:false,dark:0,cover:false,title:'',artist:'',prog:false};
-function draw(t){const base=S,ov=tlLook();
+const tlFadeOn=()=>TL.on&&TL.rows.length&&(TL.fade??1)>0&&!thumbMode;
+function draw(t){const base=S,tov=tlLook(),hv=thumbMode?null:hideOv(),ov=hv?{...tov,...hv}:tov;
  if(!thumbMode){if(tlName!==fadeName){if(fadeName!==undefined&&tlFadeOn()&&snapC.width===W&&snapC.height===H){fadeOn=true;fadeT0=curTime()}fadeName=tlName}}
- const fx=fxNow(); // look thumbnails always show the look as it really is
- if(ov||fx)S={...base,...ov,...(fx?FXOFF:null)};updColors();try{drawCore(t)}finally{S=base}}
+ if(ov)S={...base,...ov};updColors();try{drawCore(t)}finally{S=base}}
 function fadeStep(){if(!tlFadeOn()){fadeOn=false;return}
  if(fadeOn){const p=(curTime()-fadeT0)/(TL.fade??1);if(p<0||p>=1)fadeOn=false;else{ctx.save();ctx.globalAlpha=1-p*p*(3-2*p);ctx.drawImage(snapC,0,0);ctx.restore();return}}
  if(snapC.width!==W||snapC.height!==H){snapC.width=W;snapC.height=H}snapX.clearRect(0,0,W,H);snapX.drawImage(cv,0,0)}
@@ -652,7 +675,8 @@ function drawCore(t){
  if(S.trail>0){const cur=trailFlip?tA:tB,prev=trailFlip?tB:tA,x=cur.getContext('2d');trailFlip=!trailFlip;
   x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,W,H);x.globalAlpha=Math.pow(S.trail,f);const z=1+S.trailZoom*f;
   x.setTransform(z,0,0,z,cx-cx*z,cy-cy*z);x.translate(cx,cy);x.rotate(S.trailSpin*f);x.translate(-cx,-cy);x.drawImage(prev,0,0);
-  x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.drawImage(layer,0,0);out=cur}
+  x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.drawImage(layer,0,0);out=cur;trailUsed=true}
+ else if(trailUsed){for(const t2 of[tA,tB]){const x2=t2.getContext('2d');x2.setTransform(1,0,0,1,0,0);x2.clearRect(0,0,W,H)}trailUsed=false} // trails switched off: forget the old frames so they do not reappear
  if(S.glow){ctx.save();ctx.filter=`blur(${S.glow*k}px)`;ctx.globalCompositeOperation='lighter';ctx.drawImage(out,0,0);ctx.restore()}
  ctx.drawImage(out,0,0);
  const img=coverImg||(S.useBg?bgImg:null);
@@ -674,7 +698,7 @@ function drawCore(t){
 // bottom edge: flames or water waves along the bottom, over any look, with their own height and colours
 function drawFg(f){
  if(fgAnim)fgImg=animFrame(fgAnim);
- if(fgImg&&!thumbMode&&!fxNow()){const[iw,ih]=dims(fgImg);if(iw&&ih){const h=H*S.fgSize*(1+bass*S.fgPulse*.07*S.pulse),w=iw/ih*h,x=W*S.fgX-w/2,y=H*S.fgY-h;
+ if(fgImg&&!thumbMode){const[iw,ih]=dims(fgImg);if(iw&&ih){const h=H*S.fgSize*(1+bass*S.fgPulse*.07*S.pulse),w=iw/ih*h,x=W*S.fgX-w/2,y=H*S.fgY-h;
   ctx.save();if(S.fgGlow>0){ctx.shadowColor=S.fgGlowCol==='white'?'#fff':S.fgGlowCol==='c1'?S.c1:S.c2;ctx.shadowBlur=U*.035*S.fgGlow*(.25+bass*1.8*S.pulse+kick*.6);ctx.drawImage(fgImg,x,y,w,h)}
   ctx.drawImage(fgImg,x,y,w,h);ctx.restore()}}
  if(S.fgFront!=='none'&&DRAW[S.fgFront]){const kP=P,kB=BUB;P=PF;BUB=BF;ctx.save();try{DRAW[S.fgFront](ctx,f)}finally{ctx.restore();PF=P;BF=BUB;P=kP;BUB=kB}}}
@@ -683,7 +707,7 @@ let FOG=[],fogSpr=null,fogTint={},fogKind='';
 function makeFogSprites(){fogSpr=[];for(let v=0;v<4;v++){const c=off(256,256),x=c.getContext('2d');
  for(let i=0;i<14;i++){const a=Math.random()*6.3,dd=Math.random()*55,px=128+Math.cos(a)*dd,py=128+Math.sin(a)*dd,r=40+Math.random()*50,g=x.createRadialGradient(px,py,0,px,py,r);
   g.addColorStop(0,'rgba(255,255,255,.22)');g.addColorStop(.6,'rgba(255,255,255,.08)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,256,256)}fogSpr.push(c)}}
-function fogSprite(v,colr){const key=v+colr;if(fogTint[key])return fogTint[key];const c=off(256,256),x=c.getContext('2d');x.drawImage(fogSpr[v],0,0);x.globalCompositeOperation='source-in';x.fillStyle=colr;x.fillRect(0,0,256,256);return fogTint[key]=c}
+function fogSprite(v,colr){const key=v+colr;if(fogTint[key])return fogTint[key];if(Object.keys(fogTint).length>16)fogTint={}; /* cap the cache: dragging a colour picker would otherwise keep adding 4 canvases per colour */const c=off(256,256),x=c.getContext('2d');x.drawImage(fogSpr[v],0,0);x.globalCompositeOperation='source-in';x.fillStyle=colr;x.fillRect(0,0,256,256);return fogTint[key]=c}
 function newPuff(kind,spread){const sp=S.fogSpeed*k,rnd=Math.random;
  if(kind==='fog')return{x:rnd()*W*1.2-W*.1,y:H*(.86+rnd()*.24),s:U*(.25+rnd()*.3),vx:(rnd()<.5?-1:1)*(.15+rnd()*.35)*sp,vy:(rnd()-.5)*.05*sp,g:1,age:spread?rnd()*600:0,life:600+rnd()*500,v:rnd()*4|0,rot:rnd()*6.3,vr:(rnd()-.5)*.002};
  if(kind==='smoke'){const s0=U*(.12+rnd()*.15);return{x:rnd()*W,y:spread?H*(.3+rnd()*.8):H+s0*.3,s:s0,vx:(rnd()-.5)*.4*sp,vy:-(.6+rnd()*.9)*sp,g:1.0025,age:spread?rnd()*400:0,life:420+rnd()*300,v:rnd()*4|0,rot:rnd()*6.3,vr:(rnd()-.5)*.006}}
@@ -744,9 +768,9 @@ function parseTime(v){v=String(v||'').trim();if(!v)return null;const p=v.split('
 const tmFine=s=>`${Math.floor(s/60)}:${(s%60).toFixed(1).padStart(4,'0')}`;
 // the part of the song to export: [start, end] in seconds
 function clipRange(dur){let a=parseTime(S.clipStart)??0,b=parseTime(S.clipEnd)??dur;a=Math.max(0,Math.min(a,dur));b=Math.min(b,dur);if(!(b>a+.5)){a=0;b=dur}return[a,b]}
-function fadeLevel(now,a,b){if(fxOff)return 1;let g=1;if(S.fadeIn>0)g=Math.min(g,(now-a)/S.fadeIn);if(S.fadeOut>0)g=Math.min(g,(b-now)/S.fadeOut);return Math.max(0,Math.min(1,g))}
+function fadeLevel(now,a,b){let g=1;if(S.fadeIn>0)g=Math.min(g,(now-a)/S.fadeIn);if(S.fadeOut>0)g=Math.min(g,(b-now)/S.fadeOut);return Math.max(0,Math.min(1,g))}
 function wrapText(t,max){const out=[];let line='';for(const w of t.split(/\s+/)){const tr=line?line+' '+w:w;if(ctx.measureText(tr).width>max&&line){out.push(line);line=w}else line=tr}if(line)out.push(line);return out}
-function drawLyrics(){if(!LYR.length||thumbMode||fxNow())return;const now=curTime(),l=LYR.find(x=>now>=x.t&&now<x.e);if(!l)return;
+function drawLyrics(){if(!LYR.length||thumbMode)return;const now=curTime(),l=LYR.find(x=>now>=x.t&&now<x.e);if(!l)return;
  if(S.lyrLines==='three')return drawLyrics3(l,now);
  const a=Math.max(0,Math.min(1,(now-l.t)/.25,(l.e-now)/.25)),sz=U*S.lyrSize;ctx.save();ctx.globalAlpha=a;ctx.font=`700 ${sz}px "${S.font}",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
  const lines=wrapText(l.text,W*.86),y0=(S.lyrPos==='top'?H*.17:S.lyrPos==='middle'?H*.5:H*.8)-(lines.length-1)*sz*.6;
@@ -764,7 +788,7 @@ function drawLyrics3(l,now){const i=LYR.indexOf(l),pv=LYR[i-1],nx=LYR[i+1],sz=U*
  for(const b of blocks){ctx.font=fnt(b.z);ctx.lineWidth=b.z*.14;ctx.globalAlpha=b.a*Math.max(0,Math.min(inA,outA));
   for(const s2 of b.lines){const yy=y+b.z*.6;ctx.strokeText(s2,W/2,yy);ctx.fillText(s2,W/2,yy);y+=b.z*1.2}y+=gap}
  ctx.restore()}
-function drawLogo(){if(!logoImg||thumbMode||fxNow())return;const[iw,ih]=dims(logoImg),s=U*S.logoSize/Math.max(iw,ih),w=iw*s,h=ih*s,m=U*.04;
+function drawLogo(){if(!logoImg||thumbMode)return;const[iw,ih]=dims(logoImg),s=U*S.logoSize/Math.max(iw,ih),w=iw*s,h=ih*s,m=U*.04;
  const x=S.logoPos[1]==='r'?W-m-w:m,y=S.logoPos[0]==='t'?m:H-m-h-(S.prog?8*k:0);ctx.save();ctx.globalAlpha=S.logoAlpha;ctx.drawImage(logoImg,x,y,w,h);ctx.restore()}
 // lyrics files: .lrc ([m:ss.xx] lines) or .srt (numbered blocks with --> times)
 function parseLyrics(txt){const out=[];txt=txt.replace(/\r/g,'');
@@ -794,17 +818,20 @@ $('#seek').addEventListener('change',()=>seeking=false);
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)&&!recording&&!rendering){e.preventDefault();togglePlay()}});
 
 // ---- files ----
-function loadAudio(file){if(live)stopLive();audio.src=URL.createObjectURL(file);songFile=file;songName=file.name.replace(/\.[^.]+$/,'');
+function loadAudio(file){if(live)stopLive();const oldSrc=audio.src;audio.src=URL.createObjectURL(file);if(oldSrc&&oldSrc.startsWith('blob:'))URL.revokeObjectURL(oldSrc);songFile=file;songName=file.name.replace(/\.[^.]+$/,'');
  if(!S.title){S.title=songName;syncUI();store.set('av-settings',S)}d.fill(0);P=[];showLoaded();say(`Loaded "${songName}". Press Play to preview, or Export video to render it.`)}
 // cb(img, anim): anim is set for an animated GIF/WebP, null for a still picture
 async function loadImg(file,cb){
  if(/gif|webp|png/.test(file.type)){if(file.type==='image/gif')say('Reading the GIF frames…');const a=await decodeAnim(file);
   if(a){cb(a.frames[0].img,a);showLoaded();return say(`Animated picture loaded: ${a.frames.length} frames, ${(a.total/1000).toFixed(1)} s loop.`)}
   if(file.type==='image/gif'&&!('ImageDecoder' in window))say('This browser can only show the first frame of a GIF. Open the page in Chrome or Edge to animate it.')}
- const img=new Image();img.onload=()=>{cb(img,null);showLoaded()};img.onerror=()=>say('That picture could not be opened.');img.src=URL.createObjectURL(file)}
+ const img=new Image();img.onload=()=>{cb(img,null);showLoaded();URL.revokeObjectURL(img.src)};img.onerror=()=>{say('That picture could not be opened.');URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(file)}
 function showLoaded(){$('#loaded').textContent=[songName&&`Song: ${songName}`,bgImg&&(bgVideo?'background video':bgAnim?'animated background':'background picture'),coverImg&&(coverAnim?'animated centre picture':'centre picture'),fgImg&&'foreground picture',LYR.length&&`lyrics (${LYR.length} lines)`,logoImg&&'logo'].filter(Boolean).join(' · ')||'Nothing loaded yet.'}
 $('#fAudio').onchange=e=>e.target.files[0]&&loadAudio(e.target.files[0]);
-const setBg=(i,a)=>{if(bgVideo){bgVideo.pause();bgVideo=null}bgImg=i;bgAnim=a;buildBg()},setCover=(i,a)=>{coverImg=i;coverAnim=a};
+// free what a replaced picture was holding: GIF frames are bitmaps that must be closed, videos and blob URLs must be released
+const freeAnim=a=>{if(a&&a.frames)for(const fr of a.frames)try{fr.img.close()}catch{}};
+const setBg=(i,a)=>{if(bgVideo){const u=bgVideo.src;bgVideo.pause();bgVideo.removeAttribute('src');bgVideo.load();if(u&&u.startsWith('blob:'))URL.revokeObjectURL(u);bgVideo=null}
+ if(bgAnim&&bgAnim!==a)freeAnim(bgAnim);bgImg=i;bgAnim=a;buildBg()},setCover=(i,a)=>{if(coverAnim&&coverAnim!==a)freeAnim(coverAnim);coverImg=i;coverAnim=a};
 function loadBgVideo(file){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
  v.onloadeddata=()=>{setBg(v,null);bgVideo=v;buildBg();showLoaded();say('Background video loaded. It loops behind the visualizer.')};v.onerror=()=>say('That video could not be opened. Try an MP4 or WebM file.');v.src=URL.createObjectURL(file)}
 $('#fBg').onchange=e=>{const f=e.target.files[0];if(!f)return;f.type.startsWith('video/')?loadBgVideo(f):loadImg(f,setBg)};
@@ -817,8 +844,8 @@ $('#fLogo').onchange=e=>e.target.files[0]&&loadImg(e.target.files[0],i=>{logoImg
 $('#clrLogo').onclick=()=>{logoImg=null;$('#fLogo').value='';showLoaded()};
 $('#fCover').onchange=e=>e.target.files[0]&&loadImg(e.target.files[0],setCover);
 $('#clrBg').onclick=()=>{setBg(null,null);$('#fBg').value='';showLoaded()};
-$('#fFg').onchange=e=>e.target.files[0]&&loadImg(e.target.files[0],(i,a)=>{fgImg=i;fgAnim=a;say('Foreground picture loaded. Adjust it in the Foreground picture section.')});
-$('#clrFg').onclick=()=>{fgImg=null;fgAnim=null;$('#fFg').value='';showLoaded()};
+$('#fFg').onchange=e=>e.target.files[0]&&loadImg(e.target.files[0],(i,a)=>{if(fgAnim&&fgAnim!==a)freeAnim(fgAnim);fgImg=i;fgAnim=a;say('Foreground picture loaded. Adjust it in the Foreground picture section.')});
+$('#clrFg').onclick=()=>{freeAnim(fgAnim);fgImg=null;fgAnim=null;$('#fFg').value='';showLoaded()};
 // auto palette: the most common vivid hue becomes Colour 1, the strongest clearly different hue Colour 2
 $('#autoPal').onclick=()=>{const img=coverImg||bgImg;if(!img)return say('Load a centre or background picture first.');
  const[iw,ih]=dims(img);if(!iw)return say('That picture is not ready yet.');const c=off(64,64),x=c.getContext('2d');x.drawImage(img,0,0,64,64);
@@ -835,10 +862,6 @@ $('#autoPal').onclick=()=>{const img=coverImg||bgImg;if(!img)return say('Load a 
  S.c1=hex(first);if(second)S.c2=hex(second.i);else{const v=parseInt(S.c1.slice(1),16),m=c2=>Math.round(c2+(255-c2)*.55);S.c2='#'+[v>>16,(v>>8)&255,v&255].map(c2=>m(c2).toString(16).padStart(2,'0')).join('')}
  S.flashCol='c2';afterChange(['c1','c2','flashCol']);syncUI();say(`Colours picked from your ${coverImg?'centre':'background'} picture. Colour 1, Colour 2 and the flash colour were set.`)};
 // safe zone preview overlay (CSS on top of the canvas, so it never ends up in a video)
-function setFx(off){fxOff=off;store.set('av-fxoff',off);buildBg();const b=$('#fxBtn');b.textContent=off?'Effects: OFF':'Effects: on';b.classList.toggle('on',off);b.setAttribute('aria-pressed',off)}
-$('#fxBtn').onclick=()=>{setFx(!fxOff);say(fxOff?'Everything extra is off: just the main visualizer on the background. Your settings are kept; click again (or press E) to bring it all back.':'Effects and extras back on.')};
-document.addEventListener('keydown',e=>{if((e.key==='e'||e.key==='E')&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&!rendering){e.preventDefault();$('#fxBtn').click()}});
-setFx(fxOff);
 $('#safeBtn').onclick=()=>{const sf=$('#safe');sf.hidden=!sf.hidden;$('#safeBtn').classList.toggle('on',!sf.hidden);fit();
  if(!sf.hidden)say(S.shape==='tall'?'Red areas get covered by the Shorts and TikTok buttons and captions. Keep titles and lyrics out of them.':'Safe zones matter for vertical videos. Set Shape to Vertical 9:16 in Video export to plan a Short or TikTok.')};
 // save the current frame as a PNG, without the progress bar
@@ -850,6 +873,7 @@ addEventListener('dragenter',e=>{e.preventDefault();dragN++;document.body.classL
 addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('dragging')}});
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.classList.remove('dragging');
+ if(rendering||recording)return say('Wait for the export to finish before loading new files.'); // swapping the song mid-export would ruin it
  for(const file of e.dataTransfer.files){if(/^(audio|video)\//.test(file.type))loadAudio(file);else if(file.type.startsWith('image/'))loadImg(file,(i,a)=>(!bgImg||coverImg?setBg:setCover)(i,a))}});
 
 // ---- export ----
@@ -862,15 +886,16 @@ async function recordExport(){
  const stream=new MediaStream([...cv.captureStream(+S.fps).getVideoTracks(),...recDest.stream.getAudioTracks()]);
  rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.round(({480:2.5,720:5,1080:8,1440:14,2160:30}[S.resQ]||8)*(S.fps==60?1.5:1)*S.quality*1e6),audioBitsPerSecond:320000});
  const chunks=[];cancelled=false;rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
- rec.onstop=()=>{recording=false;mon.gain.value=1;fadeG.gain.value=1;audio.pause();setBusy(false);
+ rec.onstop=()=>{recording=false;stream.getVideoTracks().forEach(t=>t.stop()); /* video only: the shared audio track must stay alive for the next export */mon.gain.value=1;fadeG.gain.value=1;audio.pause();setBusy(false);
   if(cancelled)return say('Export cancelled.');
   const ext=mime.includes('mp4')?'mp4':'webm',a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:mime.split(';')[0]}));
-  a.download=`${songName||'visualizer'} - visualizer.${ext}`;document.body.append(a);a.click();a.remove();
+  a.download=`${songName||'visualizer'} - visualizer.${ext}`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),120000);
   say(`Done. Saved "${a.download}" to your Downloads folder.`+(ext==='webm'?' (WebM: Kdenlive opens it directly.)':''))};
  audio.pause();audio.currentTime=clipRange(audio.duration||0)[0];d.fill(0);P=[];gifClock=0;hueOff=0;flashA=0;
  await new Promise(r=>{audio.addEventListener('seeked',r,{once:true});setTimeout(r,500)});
  if(S.mute)mon.gain.value=0;
- rec.start(1000);recording=true;setBusy(true);await audio.play();
+ rec.start(1000);recording=true;setBusy(true);
+ try{await audio.play()}catch(e){cancelled=true;if(rec.state!=='inactive')rec.stop()} // if playback is refused, do not leave the recorder stuck
 }
 function setBusy(b){for(const id of['#export','#play','#seek','#fAudio','#liveMic','#livePc'])$(id).disabled=b;$('#cancel').hidden=!b}
 $('#export').onclick=()=>{if(live)return say('Stop live mode before exporting.');S.engine==='live'?recordExport():renderExport()};
@@ -880,7 +905,7 @@ audio.addEventListener('ended',()=>{if(recording&&rec.state!=='inactive')setTime
 
 // ---- look changes during the song ----
 function tlLook(){
- if(thumbMode||fxOff||!TL.on||!TL.rows.length||(!audio.src&&!rendering))return null;
+ if(thumbMode||!TL.on||!TL.rows.length||(!audio.src&&!rendering))return null;
  const now=curTime();let best=-1,name=null;
  for(const r of TL.rows){const s2=parseTime(r.t);if(s2!=null&&s2<=now+1e-6&&s2>best){best=s2;name=r.look}}
  if(name!==tlName){tlName=name;const L=name&&(PRESETS[name]||LOOKS[name]);tlObj=L?Object.fromEntries(VISKEYS.map(k2=>[k2,k2 in L?L[k2]:DEF[k2]])):null}
@@ -975,7 +1000,7 @@ async function renderExport(){
  if(window.showSaveFilePicker){try{handle=await showSaveFilePicker({suggestedName:name,types:[{description:'MP4 video',accept:{'video/mp4':['.mp4']}}]})}
   catch(e){if(e.name==='AbortError')return say('Export cancelled.');handle=null}}
  setBusy(true);rendering=true;renderCancel=false;audio.pause();say('Reading the song…',true);
- const keepT=audio.currentTime;
+ const keepT=audio.currentTime;let ve=null,ae=null;
  try{
   const dctx=new AudioContext({sampleRate:48000});let buf;try{buf=await dctx.decodeAudioData(await songFile.arrayBuffer())}finally{dctx.close()}
   const sr=buf.sampleRate,ch=Math.min(2,buf.numberOfChannels),chans=[...Array(ch)].map((_,i)=>buf.getChannelData(i));
@@ -986,8 +1011,8 @@ async function renderExport(){
   const mux=new Mp4Muxer.Muxer({target,fastStart:handle?false:'in-memory',firstTimestampBehavior:'offset',
    video:{codec:'avc',width:W,height:H,frameRate:fps},audio:{codec:acf.codec==='opus'?'opus':'aac',numberOfChannels:ch,sampleRate:sr}});
   let err=null;
-  const ve=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>err=e});ve.configure(vc);
-  const ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:e=>err=e});ae.configure(acf);
+  ve=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>err=e});ve.configure(vc);
+  ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:e=>err=e});ae.configure(acf);
   // start every export from the same state
   fMag.fill(0);d.fill(0);P=[];STARS=[];RH=[];heat=null;BUB=[];rA=null;waveT=0;PF=[];BF=[];fadeName=undefined;fadeOn=false;DROPS=[];FOG=[];gifClock=0;bass=0;kick=0;eAvg=0;flashA=0;hitOn=false;hueOff=0;colKey='';buildMap(sr);
   const s0=Math.floor(t0*sr),s1=Math.floor(t1*sr),dt=1000/fps,started=performance.now();let aPos=s0,tt=1000;last=tt;
@@ -1007,13 +1032,14 @@ async function renderExport(){
     say(`Rendering ${Math.floor(i/N*100)}% (frame ${i+1} of ${N}), about ${tm(left)} left. You can use other windows meanwhile.`,true);await new Promise(r=>setTimeout(r,0))}}
   say('Finishing the file…',true);await ve.flush();await ae.flush();mux.finalize();ve.close();ae.close();
   if(handle){await stream.close();say(`Done. Saved "${handle.name}" (${tm(t1-t0)} long).`)}
-  else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([target.buffer],{type:'video/mp4'}));a.download=name;document.body.append(a);a.click();a.remove();
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([target.buffer],{type:'video/mp4'}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),120000);
    say(`Done. Saved "${name}" to your Downloads folder.`)}
  }catch(e){if(stream){try{await stream.abort()}catch{}}
   if(e.message==='cancel')say('Export cancelled.');
   else if(e.message==='codec'){rendering=false;setBusy(false);say('Fast render cannot make this size here, so using real-time recording.');return recordExport()}
   else{console.error(e);say('Fast render failed ('+(e.message||e)+'). Try Export method: Real-time recording.')}}
- finally{rendering=false;setBusy(false);fMag.fill(0);hueOff=0;colKey='';if(ac)buildMap(ac.sampleRate);audio.currentTime=keepT}}
+ finally{for(const enc of[ve,ae])try{if(enc&&enc.state!=='closed')enc.close()}catch{} // release the encoders after a cancel or failure too
+  rendering=false;setBusy(false);fMag.fill(0);hueOff=0;colKey='';if(ac)buildMap(ac.sampleRate);audio.currentTime=keepT}}
 
 // ---- lyrics editor ----
 const lrcT=v=>`[${String(Math.floor(v/60)).padStart(2,'0')}:${(v%60).toFixed(2).padStart(5,'0')}]`;

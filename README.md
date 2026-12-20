@@ -25,6 +25,15 @@ Turn your music and pictures into a music visualizer video, right in your browse
 - Ready-made looks with preview pictures, Shuffle, your own saved looks, and look codes you can send to friends.
 - Live mode: visualize your microphone or the sound playing on your PC, full screen.
 - A Green screen mode for keying the visualizer over other footage in a video editor.
+- Hide effects: a "Hide all effects" button and a "Show" switch for each effect (visualizer, echo trails, centre picture, bottom edge, smoke and fog, rain, beat effects, foreground glow and bounce, vignette). Hidden effects keep their settings and are left out of the preview, Save frame and the exported video, so you can make a plain picture-and-audio video. For a fully plain result, also set Darken picture to 0 and clear the Title and Artist text.
+
+## Changes in this version
+- Added the Hide effects panel described above. Your choices are remembered in the browser and are not part of look codes.
+- Fixed memory use: the smoke and fog colour cache is now capped, animated GIF/WebP frames are released when a picture is replaced or removed, and temporary file links for songs, pictures, background videos and finished exports are released.
+- Fast render now closes its video and audio encoders if an export is cancelled or fails.
+- Real-time recording stops its video capture when it finishes and no longer gets stuck if playback is refused.
+- Dropping a new song during an export, or saving a look while one is running, no longer interferes with it.
+- Echo trails no longer show old frames when switched back on.
 
 ## Exporting
 - Fast render (Chrome or Edge): renders every frame, usually faster than the song plays, with no stutter. You can use other windows while it works.
